@@ -173,7 +173,7 @@ int main(void)
                     br_status.pairing ? "open" : "closed", br_status.led_level);
 
         printf("\n");
-        printf("Keyboard  LEDs  Layout  Held\n");
+        printf("Keyboard  LEDs  Layout  Held  Mods\n");
 
         JOYPAD_PORT_FOREACH( port )
         {
@@ -186,8 +186,8 @@ int main(void)
             int held = 0;
             while( held < KEYBOARD_KEYS_MAX && keys.key[held] ) held++;
 
-            printf( "Port %d     %02x   %s %-3s  %2d%s\n", port + 1, leds, format_layout( layout ),
-                    format_arrangement( arrangement ), held, keys.overflow ? "+" : "" );
+            printf( "Port %d     %02x   %s %-3s  %2d%s   %02x\n", port + 1, leds, format_layout( layout ),
+                    format_arrangement( arrangement ), held, keys.overflow ? "+" : " ", keys.modifiers );
             printf( " " );
             for( int i = 0; i < held; i++ )
             {
@@ -208,12 +208,29 @@ int main(void)
             {
                 char list[KEYBOARD_KEYS_MAX * 5 + 1] = "";
                 for( int i = 0; i < held; i++ ) sprintf( &list[i * 5], " %04x", keys.key[i] );
-                debugf( "[kb] port%u LEDs=%02x layout=%s arrangement=%s held=%d overflow=%d keys=%s\n",
+                debugf( "[kb] port%u LEDs=%02x layout=%s arrangement=%s held=%d overflow=%d mods=%02x keys=%s\n",
                         (unsigned)(port + 1), leds, format_layout( layout ), format_arrangement( arrangement ),
-                        held, keys.overflow, held ? &list[1] : "-" );
+                        held, keys.overflow, keys.modifiers, held ? &list[1] : "-" );
                 prev_keys[port] = keys; prev_leds[port] = leds; prev_layout[port] = layout;
                 prev_arrangement[port] = arrangement; prev_seen[port] = true;
             }
+        }
+
+        /* A mouse beside a keyboard or gamepad: its motion adds up on screen, and each
+         * frame it moved or its buttons changed logs a [mouse] line */
+        JOYPAD_PORT_FOREACH( port )
+        {
+            static int32_t mouse_x[4], mouse_y[4], mouse_wheel[4];
+            static uint8_t prev_buttons[4];
+            if( !keyboard_mouse_is_connected( port ) ) continue;
+            keyboard_mouse_t mouse = keyboard_get_mouse( port );
+            mouse_x[port] += mouse.x; mouse_y[port] += mouse.y; mouse_wheel[port] += mouse.wheel;
+            printf( "Mouse %d  x %ld  y %ld  wheel %ld  buttons %02x\n", port + 1, (long)mouse_x[port],
+                    (long)mouse_y[port], (long)mouse_wheel[port], mouse.buttons );
+            if( mouse.x || mouse.y || mouse.wheel || mouse.pressed || mouse.buttons != prev_buttons[port] )
+                debugf( "[mouse] port%u x=%ld y=%ld wheel=%d buttons=%02x pressed=%02x\n", (unsigned)(port + 1),
+                        (long)mouse.x, (long)mouse.y, mouse.wheel, mouse.buttons, mouse.pressed );
+            prev_buttons[port] = mouse.buttons;
         }
 
         printf("\n");
